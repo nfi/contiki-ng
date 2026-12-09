@@ -93,6 +93,114 @@
 #define NRF_CHANNEL_MIN  11
 #define NRF_CHANNEL_MAX  26
 /*---------------------------------------------------------------------------*/
+/*
+ * TX power levels supported by this radio, highest first. The TXPOWER
+ * register holds an unsigned code and only some dBm steps are valid, so
+ * RADIO_PARAM_TXPOWER is converted to and from dBm through this table.
+ */
+typedef struct txpower_level_s {
+  int8_t dbm;
+  uint32_t reg;
+} txpower_level_t;
+
+static const txpower_level_t txpower_levels[] = {
+#ifdef RADIO_TXPOWER_TXPOWER_Pos10dBm
+  { 10, RADIO_TXPOWER_TXPOWER_Pos10dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos9dBm
+  { 9, RADIO_TXPOWER_TXPOWER_Pos9dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos8dBm
+  { 8, RADIO_TXPOWER_TXPOWER_Pos8dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos7dBm
+  { 7, RADIO_TXPOWER_TXPOWER_Pos7dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos6dBm
+  { 6, RADIO_TXPOWER_TXPOWER_Pos6dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos5dBm
+  { 5, RADIO_TXPOWER_TXPOWER_Pos5dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos4dBm
+  { 4, RADIO_TXPOWER_TXPOWER_Pos4dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos3dBm
+  { 3, RADIO_TXPOWER_TXPOWER_Pos3dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos2dBm
+  { 2, RADIO_TXPOWER_TXPOWER_Pos2dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Pos1dBm
+  { 1, RADIO_TXPOWER_TXPOWER_Pos1dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_0dBm
+  { 0, RADIO_TXPOWER_TXPOWER_0dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg1dBm
+  { -1, RADIO_TXPOWER_TXPOWER_Neg1dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg2dBm
+  { -2, RADIO_TXPOWER_TXPOWER_Neg2dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg3dBm
+  { -3, RADIO_TXPOWER_TXPOWER_Neg3dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg4dBm
+  { -4, RADIO_TXPOWER_TXPOWER_Neg4dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg5dBm
+  { -5, RADIO_TXPOWER_TXPOWER_Neg5dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg6dBm
+  { -6, RADIO_TXPOWER_TXPOWER_Neg6dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg7dBm
+  { -7, RADIO_TXPOWER_TXPOWER_Neg7dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg8dBm
+  { -8, RADIO_TXPOWER_TXPOWER_Neg8dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg9dBm
+  { -9, RADIO_TXPOWER_TXPOWER_Neg9dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg10dBm
+  { -10, RADIO_TXPOWER_TXPOWER_Neg10dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg12dBm
+  { -12, RADIO_TXPOWER_TXPOWER_Neg12dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg14dBm
+  { -14, RADIO_TXPOWER_TXPOWER_Neg14dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg16dBm
+  { -16, RADIO_TXPOWER_TXPOWER_Neg16dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg18dBm
+  { -18, RADIO_TXPOWER_TXPOWER_Neg18dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg20dBm
+  { -20, RADIO_TXPOWER_TXPOWER_Neg20dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg22dBm
+  { -22, RADIO_TXPOWER_TXPOWER_Neg22dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg28dBm
+  { -28, RADIO_TXPOWER_TXPOWER_Neg28dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg30dBm
+  { -30, RADIO_TXPOWER_TXPOWER_Neg30dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg40dBm
+  { -40, RADIO_TXPOWER_TXPOWER_Neg40dBm },
+#endif
+#ifdef RADIO_TXPOWER_TXPOWER_Neg46dBm
+  { -46, RADIO_TXPOWER_TXPOWER_Neg46dBm },
+#endif
+};
+
+#define TXPOWER_LEVELS (sizeof(txpower_levels) / sizeof(txpower_levels[0]))
+/*---------------------------------------------------------------------------*/
 #define ED_RSSISCALE           4
 /*---------------------------------------------------------------------------*/
 #define FCS_LEN                2
@@ -223,6 +331,29 @@ phr_is_valid(uint8_t phr)
     return false;
   }
   return true;
+}
+/*---------------------------------------------------------------------------*/
+static int
+txpower_reg_to_dbm(uint32_t reg)
+{
+  for(size_t i = 0; i < TXPOWER_LEVELS; i++) {
+    if(txpower_levels[i].reg == reg) {
+      return txpower_levels[i].dbm;
+    }
+  }
+  return 0;
+}
+/*---------------------------------------------------------------------------*/
+/* Highest supported level at or below dbm, or the lowest level. */
+static uint32_t
+txpower_dbm_to_reg(radio_value_t dbm)
+{
+  for(size_t i = 0; i < TXPOWER_LEVELS; i++) {
+    if(txpower_levels[i].dbm <= dbm) {
+      return txpower_levels[i].reg;
+    }
+  }
+  return txpower_levels[TXPOWER_LEVELS - 1].reg;
 }
 /*---------------------------------------------------------------------------*/
 static bool
@@ -866,7 +997,7 @@ get_value(radio_param_t param, radio_value_t *value)
     }
     return RADIO_RESULT_OK;
   case RADIO_PARAM_TXPOWER:
-    *value = (radio_value_t)rf_config.txpower;
+    *value = (radio_value_t)txpower_reg_to_dbm(rf_config.txpower);
     return RADIO_RESULT_OK;
   case RADIO_PARAM_CCA_THRESHOLD:
     *value = (radio_value_t)rf_config.cca_corr_threshold;
@@ -887,14 +1018,10 @@ get_value(radio_param_t param, radio_value_t *value)
     *value = 26;
     return RADIO_RESULT_OK;
   case RADIO_CONST_TXPOWER_MIN:
-    *value = (radio_value_t)RADIO_TXPOWER_TXPOWER_Neg40dBm;
+    *value = (radio_value_t)txpower_levels[TXPOWER_LEVELS - 1].dbm;
     return RADIO_RESULT_OK;
   case RADIO_CONST_TXPOWER_MAX:
-#if defined(RADIO_TXPOWER_TXPOWER_Pos8dBm)
-    *value = (radio_value_t)RADIO_TXPOWER_TXPOWER_Pos8dBm;
-#else
-    *value = (radio_value_t)RADIO_TXPOWER_TXPOWER_0dBm;
-#endif
+    *value = (radio_value_t)txpower_levels[0].dbm;
     return RADIO_RESULT_OK;
   case RADIO_CONST_PHY_OVERHEAD:
     *value = (radio_value_t)RADIO_PHY_OVERHEAD;
@@ -967,10 +1094,14 @@ set_value(radio_param_t param, radio_value_t value)
     rf_config.send_on_cca = (value & RADIO_TX_MODE_SEND_ON_CCA) != 0;
     return RADIO_RESULT_OK;
   case RADIO_PARAM_TXPOWER:
-    rf_config.txpower = value;
+    if(value < txpower_levels[TXPOWER_LEVELS - 1].dbm ||
+       value > txpower_levels[0].dbm) {
+      return RADIO_RESULT_INVALID_VALUE;
+    }
+    rf_config.txpower = (nrf_radio_txpower_t)txpower_dbm_to_reg(value);
     /* If we are powered on, apply immediately. */
     if(radio_is_powered()) {
-      nrf_radio_txpower_set(NRF_RADIO, value);
+      nrf_radio_txpower_set(NRF_RADIO, rf_config.txpower);
     }
     return RADIO_RESULT_OK;
   case RADIO_PARAM_CCA_THRESHOLD:
