@@ -90,6 +90,24 @@ jobs:
         arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
         wget -nv https://github.com/pjonsson/msp430gcc-binary/releases/download/v1.1/mspgcc-4.7.4-macos-x86_64.tar.bz2
         sudo tar xf mspgcc*.tar.bz2 -C /usr/local --strip-components=1 --no-same-owner
+        # mspgcc links the x86-64 Homebrew libintl, which Homebrew no longer
+        # provides. Install an x86-64 stand-in that does not translate.
+        cat > libintl-stub.c <<'EOF'
+        #include <locale.h>
+        char *libintl_gettext(const char *m) { return (char *)m; }
+        char *libintl_dgettext(const char *d, const char *m) { return (char *)m; }
+        char *libintl_ngettext(const char *s, const char *p, unsigned long n)
+        { return (char *)(n == 1 ? s : p); }
+        char *libintl_bindtextdomain(const char *d, const char *dir) { return (char *)dir; }
+        char *libintl_textdomain(const char *d) { return (char *)(d ? d : "messages"); }
+        char *libintl_setlocale(int c, const char *l) { return setlocale(c, l); }
+        EOF
+        clang -arch x86_64 -dynamiclib -o libintl.8.dylib libintl-stub.c \
+          -install_name /usr/local/opt/gettext/lib/libintl.8.dylib \
+          -compatibility_version 13.0.0 -current_version 13.0.0
+        sudo mkdir -p /usr/local/opt/gettext/lib
+        sudo cp libintl.8.dylib /usr/local/opt/gettext/lib/
+        rm -f libintl-stub.c libintl.8.dylib mspgcc*.tar.bz2
         msp430-gcc --version
         # Homebrew prefix is different for x86-64 and aarch64.
         export HOMEBREW_PREFIX=$(brew --prefix)
