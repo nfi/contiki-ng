@@ -35,34 +35,34 @@ jobs:
         # Always run all jobs in the matrix, even if one fails
         fail-fast: false
         matrix:
-            os: [ ubuntu-latest, macos-15-intel ]
+            os: [ ubuntu-latest, macos-15 ]
             test: [ documentation, compile-base, compile-arm-ports, rpl-lite, rpl-classic, renode-simulation, simulation-base, ipv6, ieee802154, tun-rpl-br, script-base, native-runs, ipv6-nbr, coap-lwm2m, packet-parsing, nat64-standalone, security-protocols ]
             exclude:
               # Renode tests done by Linux (more CI runners available).
-              - os: macos-15-intel
+              - os: macos-15
                 test: renode-simulation
               # Runs on x86, already have intermittent failures there.
-              - os: macos-15-intel
+              - os: macos-15
                 test: simulation-base
               # No arm-none-eabi-gcc installed.
-              - os: macos-15-intel
+              - os: macos-15
                 test: compile-arm-ports
               # The two native-border-router tests (07, 09) get 100% ping
               # loss on macOS; the other six pass.
-              - os: macos-15-intel
+              - os: macos-15
                 test: tun-rpl-br
               # tests/utils.sh: kill_bg contains ps --ppid (not portable).
-              - os: macos-15-intel
+              - os: macos-15
                 test: native-runs
               # Native execution test; matches the native-runs treatment above
-              # to avoid x86 macOS surprises with the background echo server.
-              - os: macos-15-intel
+              # to avoid macOS surprises with the background echo server.
+              - os: macos-15
                 test: nat64-standalone
-              - os: macos-15-intel
+              - os: macos-15
                 test: coap-lwm2m
 
     # Default job name is too long to be visible in the "Checks" tab.
-    name: ${{ matrix.test }}/${{ matrix.os == 'macos-15-intel' && 'macos-x64' || matrix.os }}
+    name: ${{ matrix.test }}/${{ startsWith(matrix.os, 'macos') && 'macos-x64' || matrix.os }}
     # The type of runner that the job will run on
     runs-on: ${{ matrix.os }}
     # Checks-out the contiki-ng $GITHUB_WORKSPACE, so your job can access it
@@ -81,28 +81,40 @@ jobs:
 
     # Install sha256 command on macOS so print-dockerhash.sh can work.
     - name: install macOS software
-      if: matrix.os == 'macos-15-intel'
+      if: runner.os == 'macOS'
       run: |
         brew install coreutils doxygen make mosquitto mtr rlwrap
         python3 -m pip -q install --break-system-packages matplotlib
         python3 -m pip -q install --break-system-packages -r tools/docker/files/rtd_requirements.txt
+        # There is no arm64 build of mspgcc, run the x86-64 one in Rosetta 2.
+        arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
         wget -nv https://github.com/pjonsson/msp430gcc-binary/releases/download/v1.1/mspgcc-4.7.4-macos-x86_64.tar.bz2
         sudo tar xf mspgcc*.tar.bz2 -C /usr/local --strip-components=1 --no-same-owner
+        # mspgcc links the x86-64 Homebrew libintl, which Homebrew no longer
+        # provides. Install an x86-64 stand-in that does not translate.
+        cat > libintl-stub.c <<'EOF'
+        #include <locale.h>
+        char *libintl_gettext(const char *m) { return (char *)m; }
+        char *libintl_dgettext(const char *d, const char *m) { return (char *)m; }
+        char *libintl_ngettext(const char *s, const char *p, unsigned long n)
+        { return (char *)(n == 1 ? s : p); }
+        char *libintl_bindtextdomain(const char *d, const char *dir) { return (char *)dir; }
+        char *libintl_textdomain(const char *d) { return (char *)(d ? d : "messages"); }
+        char *libintl_setlocale(int c, const char *l) { return setlocale(c, l); }
+        EOF
+        clang -arch x86_64 -dynamiclib -o libintl.8.dylib libintl-stub.c \
+          -install_name /usr/local/opt/gettext/lib/libintl.8.dylib \
+          -compatibility_version 13.0.0 -current_version 13.0.0
+        sudo mkdir -p /usr/local/opt/gettext/lib
+        sudo cp libintl.8.dylib /usr/local/opt/gettext/lib/
+        rm -f libintl-stub.c libintl.8.dylib mspgcc*.tar.bz2
+        msp430-gcc --version
         # Homebrew prefix is different for x86-64 and aarch64.
-        export HOMEBREW_PREFIX=/usr/local
+        export HOMEBREW_PREFIX=$(brew --prefix)
         # Put Homebrew installed make, and tar first in PATH so "make"
         # is version 4.x and "tar" is GNU tar.
         echo "export PATH=$HOMEBREW_PREFIX/opt/make/libexec/gnubin:$HOMEBREW_PREFIX/opt/gnu-tar/libexec/gnubin:$PATH" >> ~/.profile
         echo "export PATH=$HOMEBREW_PREFIX/opt/make/libexec/gnubin:$HOMEBREW_PREFIX/opt/gnu-tar/libexec/gnubin:$PATH" >> ~/.bashrc
-
-    # Valgrind takes a long time to build, so only install when required.
-    - name: install macOS valgrind
-      if: matrix.os == 'macos-15-intel' && matrix.test == 'native-runs'
-      run: |
-        # 3 cores on CI runners, so use make -j6 for homebrew.
-        export HOMEBREW_MAKE_JOBS=6
-        brew tap LouisBrunner/valgrind
-        brew install --HEAD LouisBrunner/valgrind/valgrind
 
     # Construct the correct docker container image tag corresponding to this build
     - name: Figure out correct docker image tag
@@ -208,14 +220,14 @@ jobs:
 
     # Pre-install a Java 25 on macOS to avoid 503 responses in Gradle.
     - name: Setup Java 25
-      if: matrix.os == 'macos-15-intel'
+      if: runner.os == 'macOS'
       uses: actions/setup-java@v6
       with:
         java-version: 25
         distribution: 'zulu'
 
     - name: Execute tests
-      if: matrix.os == 'macos-15-intel'
+      if: runner.os == 'macOS'
       run: |
         # Silence Doxygen warnings (not compilied with -Duse_libclang=ON).
         perl -pi -e 's/^CLANG_ASSISTED_PARSING/# CLANG_ASSISTED_PARSING/g;' \
