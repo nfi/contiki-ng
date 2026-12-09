@@ -166,6 +166,8 @@ platform-specific/cc26x0-cc13x0/base-demo/simplelink:BOARD=sensortag/cc1350 \
 platform-specific/cc26x0-cc13x0/base-demo/simplelink:BOARD=sensortag/cc1352r1 \
 platform-specific/nrf/ipc-radio-service/nrf:BOARD=nrf5340/dk/network \
 platform-specific/nrf/ipc-radio-service/nrf:BOARD=nrf5340/dk/network:NRF_802154=1 \
+platform-specific/nrf/radio-test/nrf:BOARD=nrf54l15/xiao \
+platform-specific/nrf/radio-test/nrf:BOARD=nrf52840/dk \
 platform-specific/nrf/spi-flash/nrf:BOARD=nrf54l15/dk \
 platform-specific/nrf/spi-flash/nrf:BOARD=nrf54l15/dk:NRF_SPI_INSTANCES=00,22 \
 platform-specific/nrf/spi-flash/nrf:BOARD=nrf52840/dk:NRF_SPI_INSTANCES=0 \

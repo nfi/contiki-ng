@@ -15,8 +15,8 @@ especially when you need to separate:
 Build and flash on each board:
 
 ```sh
-gmake -C examples/platform-specific/nrf/radio-test TARGET=nrf BOARD=nrf54l15/dk radio-test.flash -j4
-gmake -C examples/platform-specific/nrf/radio-test TARGET=nrf BOARD=nrf54l15/xiao radio-test.flash -j4
+gmake -C examples/platform-specific/nrf/radio-test TARGET=nrf BOARD=nrf54l15/dk radio-test.upload -j4
+gmake -C examples/platform-specific/nrf/radio-test TARGET=nrf BOARD=nrf54l15/xiao radio-test.upload -j4
 ```
 
 Useful shell commands:

@@ -15,7 +15,6 @@
 #include "net/packetbuf.h"
 #include "shell.h"
 #include "shell-commands.h"
-#include "nrf54l15-radio-debug.h"
 
 #include "sys/log.h"
 
@@ -315,41 +314,6 @@ print_status(shell_output_func output)
     SHELL_OUTPUT(output, " RSSI=%d LQI=%u\n",
                  state.last_rx_rssi, state.last_rx_lqi);
   }
-
-  SHELL_OUTPUT(output,
-               "Driver rx/ack-req/arm-ok/arm-fail/tx-start/tx-done: %" PRIu32
-               "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "\n",
-               nrf54l15_radio_debug.rx_frame_ok,
-               nrf54l15_radio_debug.ack_requested,
-               nrf54l15_radio_debug.ack_tx_arm_ok,
-               nrf54l15_radio_debug.ack_tx_arm_fail,
-               nrf54l15_radio_debug.ack_tx_started,
-               nrf54l15_radio_debug.ack_tx_done);
-
-  SHELL_OUTPUT(output,
-               "Driver ack-rx-start/valid/invalid/timeout/delay-short: %" PRIu32
-               "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "\n",
-               nrf54l15_radio_debug.ack_rx_started,
-               nrf54l15_radio_debug.ack_rx_valid,
-               nrf54l15_radio_debug.ack_rx_invalid,
-               nrf54l15_radio_debug.ack_timeout,
-               nrf54l15_radio_debug.ack_delay_too_short);
-
-  SHELL_OUTPUT(output,
-               "Driver ack-path irq/core/txreq cc: %" PRIu32
-               "/%" PRIu32 "/%" PRIu32 "\n",
-               nrf54l15_radio_debug.last_ack_irq_entry_cc,
-               nrf54l15_radio_debug.last_ack_core_entry_cc,
-               nrf54l15_radio_debug.last_ack_before_txreq_cc);
-
-  SHELL_OUTPUT(output,
-               "Driver last-ack delay/ramp/now/fem/armed: %" PRIu32
-               "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "/%" PRIu32 "\n",
-               nrf54l15_radio_debug.last_ack_delay_us,
-               nrf54l15_radio_debug.last_ack_ramp_up_cc,
-               nrf54l15_radio_debug.last_ack_now_cc,
-               nrf54l15_radio_debug.last_ack_fem_cc,
-               nrf54l15_radio_debug.last_ack_arm_result);
 }
 /*---------------------------------------------------------------------------*/
 static void
@@ -417,52 +381,6 @@ print_status_brief(shell_output_func output)
   } else {
     output(" last_rx_src=unset last_rx_rssi=0 last_rx_lqi=0");
   }
-
-  SHELL_OUTPUT(output,
-               " drv_rx_ok=%" PRIu32
-               " drv_ack_req=%" PRIu32
-               " drv_ack_arm_ok=%" PRIu32
-               " drv_ack_arm_fail=%" PRIu32
-               " drv_ack_tx_started=%" PRIu32
-               " drv_ack_tx_done=%" PRIu32,
-               nrf54l15_radio_debug.rx_frame_ok,
-               nrf54l15_radio_debug.ack_requested,
-               nrf54l15_radio_debug.ack_tx_arm_ok,
-               nrf54l15_radio_debug.ack_tx_arm_fail,
-               nrf54l15_radio_debug.ack_tx_started,
-               nrf54l15_radio_debug.ack_tx_done);
-
-  SHELL_OUTPUT(output,
-               " drv_ack_rx_started=%" PRIu32
-               " drv_ack_rx_valid=%" PRIu32
-               " drv_ack_rx_invalid=%" PRIu32
-               " drv_ack_timeout=%" PRIu32
-               " drv_ack_delay_short=%" PRIu32,
-               nrf54l15_radio_debug.ack_rx_started,
-               nrf54l15_radio_debug.ack_rx_valid,
-               nrf54l15_radio_debug.ack_rx_invalid,
-               nrf54l15_radio_debug.ack_timeout,
-               nrf54l15_radio_debug.ack_delay_too_short);
-
-  SHELL_OUTPUT(output,
-               " drv_ack_irq_cc=%" PRIu32
-               " drv_ack_core_cc=%" PRIu32
-               " drv_ack_txreq_cc=%" PRIu32,
-               nrf54l15_radio_debug.last_ack_irq_entry_cc,
-               nrf54l15_radio_debug.last_ack_core_entry_cc,
-               nrf54l15_radio_debug.last_ack_before_txreq_cc);
-
-  SHELL_OUTPUT(output,
-               " drv_ack_last_delay_us=%" PRIu32
-               " drv_ack_last_ramp_cc=%" PRIu32
-               " drv_ack_last_now_cc=%" PRIu32
-               " drv_ack_last_fem_cc=%" PRIu32
-               " drv_ack_last_armed=%" PRIu32,
-               nrf54l15_radio_debug.last_ack_delay_us,
-               nrf54l15_radio_debug.last_ack_ramp_up_cc,
-               nrf54l15_radio_debug.last_ack_now_cc,
-               nrf54l15_radio_debug.last_ack_fem_cc,
-               nrf54l15_radio_debug.last_ack_arm_result);
 
   output("\n");
 }
@@ -835,7 +753,6 @@ static PT_THREAD(cmd_radio_test(struct pt *pt, shell_output_func output, char *a
 
   if(!strcmp(args, "reset")) {
     reset_stats();
-    nrf54l15_radio_debug_reset();
     SHELL_OUTPUT(output, "Statistics reset\n");
     PT_EXIT(pt);
   }
@@ -856,7 +773,6 @@ PROCESS_THREAD(radio_test_process, ev, data)
   PROCESS_BEGIN();
 
   init_state();
-  nrf54l15_radio_debug_reset();
   nullnet_set_input_callback(input_callback);
   shell_command_set_register(&radio_test_shell_set);
 
