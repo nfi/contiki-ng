@@ -23,15 +23,24 @@ SUDO=""
 echo "Starting tunslip6"
 make -C $CONTIKI/examples/rpl-border-router connect-router-cooja TARGET=cooja &
 MPID=$!
-printf "Waiting for network formation (%d seconds)\n" "$WAIT_TIME"
-sleep $WAIT_TIME
-
-echo "Running mtr (traceroute)"
-# IPv6, 5 hops max, no DNS lookups, 3 pings each, output with report mode.
-$SUDO mtr -6 -m 5 -n -c 3 -r $IPADDR | tee $BASENAME.scriptlog
-# Fetch mtr status code (not $? because this is piped)
-STATUS=${PIPESTATUS[0]}
-HOPS=`grep -e "^ " $BASENAME.scriptlog | wc -l`
+# Run mtr (traceroute) until it shows the expected hop count, giving the
+# network at most WAIT_TIME seconds to form.
+printf "Waiting for network formation (at most %d seconds)\n" "$WAIT_TIME"
+DEADLINE=$((SECONDS + WAIT_TIME))
+while true; do
+  # IPv6, 5 hops max, no DNS lookups, 3 pings each, output with report mode.
+  $SUDO mtr -6 -m 5 -n -c 3 -r $IPADDR > $BASENAME.scriptlog
+  STATUS=$?
+  HOPS=`grep -e "^ " $BASENAME.scriptlog | wc -l`
+  if [ $STATUS -eq 0 ] && [ $HOPS -eq $TARGETHOPS ] ; then
+    break
+  fi
+  [ $SECONDS -lt $DEADLINE ] || break
+  sleep 2
+done
+printf "Waited %d seconds\n" $((SECONDS + WAIT_TIME - DEADLINE))
+echo "mtr (traceroute) report:"
+cat $BASENAME.scriptlog
 rm -f $BASENAME.scriptlog
 
 echo "Closing tunslip6"
