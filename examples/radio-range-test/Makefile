@@ -1,0 +1,11 @@
+CONTIKI_PROJECT = radio-range-test
+all: $(CONTIKI_PROJECT)
+
+CONTIKI = ../..
+
+MAKE_MAC ?= MAKE_MAC_CSMA
+MAKE_NET = MAKE_NET_NULLNET
+
+MODULES += $(CONTIKI_NG_SERVICES_DIR)/shell
+
+include $(CONTIKI)/Makefile.include
