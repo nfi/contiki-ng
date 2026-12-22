@@ -1291,7 +1291,8 @@ accept(uint8_t in)
   static uint16_t seq_val;
   static uint8_t S;
   static struct mpl_msg *mmiterptr;
-  static struct uip_ext_hdr *hptr;
+  uint8_t *payload;
+  uint8_t proto;
 
   LOG_INFO("Multicast I/O\n");
 
@@ -1347,6 +1348,13 @@ accept(uint8_t in)
   if(HBH_GET_V(lochbhmptr)) {
     /* The V bit MUST be zero otherwise we drop the message */
     LOG_ERR("Invalid V bit - dropping...\n");
+    return UIP_MCAST6_DROP;
+  }
+  /* Buffered messages are sent again as UDP, so accept nothing else */
+  payload = uipbuf_get_last_header(uip_buf, uip_len, &proto);
+  if(payload == NULL || proto != UIP_PROTO_UDP) {
+    LOG_ERR("Mcast I/O, not UDP\n");
+    UIP_MCAST6_STATS_ADD(mcast_bad);
     return UIP_MCAST6_DROP;
   }
   /* Is this for a known seed and domain? */
@@ -1466,14 +1474,8 @@ accept(uint8_t in)
   }
 #endif
 
-  /* Find the start of the payload */
-  hptr = (struct uip_ext_hdr *)UIP_EXT_BUF;
-  while(hptr->next != UIP_PROTO_UDP) {
-    hptr = ((void *)hptr) + hptr->len * 8 + 8;
-  }
-  hptr = ((void *)hptr) + hptr->len * 8 + 8;
-  locmmptr->size = uip_len - UIP_IPH_LEN - uip_ext_len;
-  memcpy(&locmmptr->data, hptr, locmmptr->size);
+  locmmptr->size = uip_len - (payload - uip_buf);
+  memcpy(&locmmptr->data, payload, locmmptr->size);
   locmmptr->seq = seq_val;
   locmmptr->seed = locssptr;
   if(!trickle_timer_config(&locmmptr->tt,
