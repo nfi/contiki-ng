@@ -379,7 +379,20 @@ seed_info_wire_len(uint8_t s)
 
   return sizeof(struct seed_info) + seed_id_len[s];
 }
+/*---------------------------------------------------------------------------*/
+/* Whether a message with sequence number seq from a seed is buffered. */
+static bool
+seed_has_message(struct mpl_seed *seed, uint8_t seq)
+{
+  struct mpl_msg *msg;
 
+  for(msg = list_head(seed->min_seq); msg != NULL; msg = list_item_next(msg)) {
+    if(msg->seq == seq) {
+      return true;
+    }
+  }
+  return false;
+}
 /*---------------------------------------------------------------------------*/
 /* Maintain Stats */
 /*---------------------------------------------------------------------------*/
@@ -1072,6 +1085,7 @@ icmp_in(void)
   static uint16_t vector_len;
   static uint8_t r_missing;
   static uint8_t l_missing;
+  uint8_t seq;
 
   LOG_INFO("MPL ICMP Control Message In\n");
 
@@ -1194,146 +1208,55 @@ seed_present:
       goto next;
     }
 
-    /* Work out where remote bit vector starts */
-    vector_len = SEED_INFO_GET_LEN(locsiptr) * 8;
-    vector = ((void *)locsiptr) + seed_info_wire_len(SEED_INFO_GET_S(locsiptr));
-
-    /* Potential quick resolution here */
-    locmmptr = list_head(locssptr->min_seq);
-    if(locmmptr == NULL) {
-      /* We have nothing! */
-      if(vector_len > 0 && vector[0] > 0) {
-        /* They have something! */
-        l_missing = 1;
-      }
-      goto next;
-    }
-    /**
-     * Work out what offset the local or remote message set need so that the
-     * sequence numbers match up
+    /*
+     * Bit i of the bitmap stands for sequence number min_seqno + i.
+     * Sequence numbers are 8 bits, so any further bits would stand for
+     * the same messages again.
      */
-    r = 0;
-    if(locmmptr->seq != locsiptr->min_seqno) {
-      if(SEQ_VAL_IS_GT(locmmptr->seq, locsiptr->min_seqno)) {
-        while(locmmptr->seq != SEQ_VAL_ADD(locsiptr->min_seqno, r) && r < vector_len) {
-          r++;
-        }
-      } else {
-        while(locmmptr != NULL && locmmptr->seq != locsiptr->min_seqno) {
-          locmmptr = list_item_next(locmmptr);
-        }
-      }
+    vector = (uint8_t *)locsiptr +
+      seed_info_wire_len(SEED_INFO_GET_S(locsiptr));
+    vector_len = MIN(SEED_INFO_GET_LEN(locsiptr) * 8, 256);
 
-      /* There is no overlap in message sets */
-      if(r >= vector_len || locmmptr == NULL) {
-        LOG_WARN("Seed sets of local and remote have no overlap.\n");
-        /* Work out who is behind who */
-        locmmptr = list_head(locssptr->min_seq);
-        while(list_item_next(locmmptr) != NULL) {
-          locmmptr = list_item_next(locmmptr);
-        }
-        if(vector_len == 0) {
-          l_missing = 1;
-          goto next;
-        }
-        r = vector_len - 1;
-        while(r > 0 && !BIT_VECTOR_GET_BIT(vector, r)) {
-          r--;
-        }
-        if(!BIT_VECTOR_GET_BIT(vector, r)) {
-          l_missing = 1;
-          goto next;
-        }
-        if(SEQ_VAL_IS_GT(locmmptr->seq, SEQ_VAL_ADD(locsiptr->min_seqno, r))) {
-          /* Our max sequence number is greater than their max sequence number */
-          LOG_DBG("Our max sequence number is greater than their max sequence number\n");
-          r_missing = 1;
-          /* Additionally all data message timers in set if r is behind us */
-          if(list_head(locssptr->min_seq) != NULL) {
-            for(locmmptr = list_head(locssptr->min_seq); locmmptr != NULL; locmmptr = list_item_next(locmmptr)) {
-              if(!trickle_timer_is_running(&locmmptr->tt)) {
-                mpl_data_trickle_timer_start(locmmptr);
-              }
-              mpl_trickle_timer_inconsistency(locmmptr);
-            }
-          }
-        } else {
-          l_missing = 1;
-        }
-        goto next;
-      }
-    }
-
-    /**
-     * If we've made it this far, our sets overlap and we can work out specific
-     *   messages that may be missing from each set.
+    /*
+     * Compare the message sets as RFC 7731 Section 10.3 describes. A
+     * message that we have, from the remote's min_seqno on, and that is
+     * not in its bitmap, is missing from the remote: reset its timer so
+     * that we send it again.
      */
-    do {
-      /* This won't occur on first iteration */
-      /* Resyncronise our pointers to local and remote messages after previous iteration */
-      while(r < vector_len && locmmptr->seq != SEQ_VAL_ADD(locsiptr->min_seqno, r)) {
-        /**
-         * If we enter this loop it means there is a gap in local sequence numbers.
-         *  Check that same gap exists in the remote set.
-         */
-        if(BIT_VECTOR_GET_BIT(vector, r)) {
-          /* We are missing a message. Reset timer */
-          LOG_DBG("We are missing seq=%u\n", SEQ_VAL_ADD(locsiptr->min_seqno, r));
+    for(locmmptr = list_head(locssptr->min_seq); locmmptr != NULL;
+        locmmptr = list_item_next(locmmptr)) {
+      if(SEQ_VAL_IS_LT(locmmptr->seq, locsiptr->min_seqno)) {
+        /* The remote no longer wants this message. */
+        continue;
+      }
+      r = (uint8_t)(locmmptr->seq - locsiptr->min_seqno);
+      if(r < vector_len && BIT_VECTOR_GET_BIT(vector, r)) {
+        continue;
+      }
+      LOG_DBG("Remote is missing seq=%u\n", locmmptr->seq);
+      r_missing = 1;
+      if(!trickle_timer_is_running(&locmmptr->tt)) {
+        mpl_data_trickle_timer_start(locmmptr);
+      }
+      mpl_trickle_timer_inconsistency(locmmptr);
+    }
+
+    /*
+     * A message in the remote's bitmap that we do not have, and would
+     * still accept, is missing here: reset our control message timer so
+     * that the remote learns what we lack.
+     */
+    for(r = 0; r < vector_len && !l_missing; r++) {
+      if(BIT_VECTOR_GET_BIT(vector, r)) {
+        seq = SEQ_VAL_ADD(locsiptr->min_seqno, r);
+        if(!SEQ_VAL_IS_LT(seq, locssptr->min_seqno) &&
+           !seed_has_message(locssptr, seq)) {
+          LOG_DBG("We are missing seq=%u\n", seq);
           l_missing = 1;
         }
-        r++;
-      }
-      if(r >= vector_len) {
-        /* The remote bitmap has ended; remaining local messages are missing. */
-        break;
-      }
-      /* At this point the local pointer and remote pointer will be in sync */
-
-      /* Check whether the remote is missing the current message */
-      if(!BIT_VECTOR_GET_BIT(vector, r)) {
-        /* Local message is missing from remote set. Reset control and data timers */
-        LOG_DBG("Remote is missing seq=%u\n", locmmptr->seq);
-        r_missing = 1;
-        if(!trickle_timer_is_running(&locmmptr->tt)) {
-          mpl_data_trickle_timer_start(locmmptr);
-        }
-        mpl_trickle_timer_inconsistency(locmmptr);
-      }
-
-      /* Now increment our pointers */
-      r++;
-      locmmptr = list_item_next(locmmptr);
-      /* These are then resyncronised at the top of the loop */
-    } while(locmmptr != NULL && r < vector_len);
-
-    /* If we have stopped short of either message set then we may have inconsistencies */
-    if(locmmptr != NULL) {
-      /* We have reached the end of the remote set.
-       *  Any remaining local messages are missing and should be reset.
-       */
-      while(locmmptr != NULL) {
-        LOG_DBG("Remote is missing all above seq=%u\n", locmmptr->seq);
-        if(!trickle_timer_is_running(&locmmptr->tt)) {
-          mpl_data_trickle_timer_start(locmmptr);
-        }
-        mpl_trickle_timer_inconsistency(locmmptr);
-        r_missing = 1;
-        locmmptr = list_item_next(locmmptr);
-      }
-    } else {
-      /**
-       * We have reached the end of the local set, the remainder of the remote
-       * set should be zero else local is missing a message.
-       */
-      while(r < vector_len) {
-        if(BIT_VECTOR_GET_BIT(vector, r)) {
-          /* We are missing a message */
-          LOG_DBG("We are missing seq=%u which is greater than our max seq number\n", SEQ_VAL_ADD(locsiptr->min_seqno, r));
-          l_missing = 1;
-        }
-        r++;
       }
     }
+
     /* Now point to next seed info */
 next:
     locsiptr = ((void *)locsiptr) + seed_info_wire_len(SEED_INFO_GET_S(locsiptr)) + SEED_INFO_GET_LEN(locsiptr);
