@@ -52,6 +52,7 @@
 #include "os/lib/trickle-timer.h"
 #include "os/lib/list.h"
 #include "sys/ctimer.h"
+#include <assert.h>
 #include <string.h>
 
 #include "sys/log.h"
@@ -255,14 +256,14 @@ struct mpl_hbho_s1 {
   uint8_t len;
   uint8_t flags;
   uint8_t seq;
-  uint16_t seed_id;
+  uint8_t seed_id[2];
 };
 struct mpl_hbho_s2 {
   uint8_t type;
   uint8_t len;
   uint8_t flags;
   uint8_t seq;
-  uint64_t seed_id;
+  uint8_t seed_id[8];
   struct uip_ext_hdr_opt_padn padn;
 };
 struct mpl_hbho_s3 {
@@ -330,6 +331,14 @@ struct seed_info {
   uint8_t min_seqno;
   uint8_t bm_len_S; /* First 6 bits bm-len, last 2 S */
 };
+/* These structs are the wire format of RFC 7731, so they have no padding. */
+static_assert(sizeof(struct mpl_hbho) == 6 &&
+              sizeof(struct mpl_hbho_s1) == 6 &&
+              sizeof(struct mpl_hbho_s2) == 14 &&
+              sizeof(struct mpl_hbho_s3) == 22,
+              "MPL option structs must match the wire format");
+static_assert(sizeof(struct seed_info) == 2,
+              "The MPL seed info header must match the wire format");
 /**
  * \brief Get the S bits in the length/S field in the seed info header
  * h: pointer to the seed info struct
