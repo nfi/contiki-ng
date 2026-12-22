@@ -67,7 +67,7 @@ TI_X7_CFLAGS += -I$(SDK_SOURCE) -I$(SDK_NORTOS) -I$(SDK_NORTOS)/posix
 $(TI_X7_OBJDIR)/%.o: $(CORE_SDK)/%.c | $(OBJECTDIR)
 	$(TRACE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) $(TI_X7_CFLAGS) -MMD -MP -c $< -o $@
+	$(Q)$(call RUN_CMD,$(CC) $(TI_X7_CFLAGS) -MMD -MP -c $< -o $@)
 
 # One condition in I2SCC26XX.c's interrupt handler mixes && and || without
 # parentheses (TI's code, as in the prebuilt library).
