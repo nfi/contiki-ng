@@ -25,8 +25,14 @@ COUNT=5
 echo "Starting native border-router"
 make -C $CONTIKI/examples/rpl-border-router -B connect-router-cooja TARGET=native &
 MPID=$!
-printf "Waiting for network formation (%d seconds)\n" "$WAIT_TIME"
-sleep $WAIT_TIME
+# Wait until the network has formed, at most WAIT_TIME seconds.
+printf "Waiting for network formation (at most %d seconds)\n" "$WAIT_TIME"
+DEADLINE=$((SECONDS + WAIT_TIME))
+until ping6 $IPADDR -c 1 -s $PING_SIZE > /dev/null 2>&1; do
+  [ $SECONDS -lt $DEADLINE ] || break
+  sleep 2
+done
+printf "Waited %d seconds\n" $((SECONDS + WAIT_TIME - DEADLINE))
 
 # Do ping
 ping6 $IPADDR -c $COUNT -s $PING_SIZE -i $PING_DELAY
