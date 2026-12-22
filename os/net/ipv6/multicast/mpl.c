@@ -114,20 +114,32 @@ typedef struct seed_id_s {
  * dst: seed_id_t to set to the constant
  * src: 16 bit integer to set
  */
-#define SEED_ID_S1(dst, src) { (*(uint16_t *)&(dst)->id) = (src); (dst)->s = 1; }
+#define SEED_ID_S1(dst, src) do { \
+    uint16_t id16_ = (src); \
+    memcpy((dst)->id, &id16_, sizeof(id16_)); \
+    (dst)->s = 1; \
+} while(0)
 /**
  * \brief Set the seed id to a 64 bit constant
  * dst: seed_id_t to set to the constant
  * src: 64 bit integer to set
  */
-#define SEED_ID_S2(dst, src) { (*(uint64_t *)&(dst)->id) = (src); (dst)->s = 2; }
+#define SEED_ID_S2(dst, src) do { \
+    uint64_t id64_ = (src); \
+    memcpy((dst)->id, &id64_, sizeof(id64_)); \
+    (dst)->s = 2; \
+} while(0)
 /**
  * \brief Set the seed id to a 128 bit constant
  * dst: seed_id_t to set to the constant
  * l: Lower 64 bits of the seed id to set
  * h: Upper 64 bits of the seed id to set
  */
-#define SEED_ID_S3(dst, l, h) { (*(uint64_t *)&(dst)->id) = (l); (*(uint64_t *)&(dst)->id[8]) = (h); (dst)->s = 3; }
+#define SEED_ID_S3(dst, l, h) do { \
+    uint64_t id64_[2] = { (l), (h) }; \
+    memcpy((dst)->id, id64_, sizeof(id64_)); \
+    (dst)->s = 3; \
+} while(0)
 /**
  * \brief Compare two contiki seed ids represented as seed_id_t types
  * a: First value to compare
