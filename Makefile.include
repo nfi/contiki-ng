@@ -43,12 +43,12 @@ endif
 
 HOST_OS := $(shell uname)
 
-# Display more build information when running in CI, less when quiet.
-ifeq ($(CI),true)
-  V = 1
-else ifeq ($(QUIET),1)
+# Display less build information when quiet.
+ifneq ($(CI),true)
+ifeq ($(QUIET),1)
   V = 1
   Q = @
+endif
 endif
 
 ifneq (, $(shell which ccache))
@@ -421,6 +421,16 @@ else
   Q ?= @
 endif
 
+# Run a build command. The CI only shows short build lines, so print the full
+# command there if it fails.
+SINGLE_QUOTE := '
+ifeq ($(CI)-$(filter 1,$(V)),true-)
+  RUN_CMD = cmd='$(subst $(SINGLE_QUOTE),'\'',$(1))'; eval "$$cmd" || \
+            { ret=$$?; printf 'Failed command: %s\n' "$$cmd" >&2; exit $$ret; }
+else
+  RUN_CMD = $(1)
+endif
+
 ### Forward comma-separated list of arbitrary defines to the compiler
 
 CFLAGS += ${addprefix -D,${subst $(COMMA), ,$(DEFINES)}}
@@ -548,7 +558,7 @@ ifndef CUSTOM_RULE_LDS_TO_OBJECTDIR_LD
 ifdef SOURCE_LDSCRIPT
 $(LDSCRIPT): $(SOURCE_LDSCRIPT) $(DEPDIR)/$(notdir $(LDSCRIPT)).d | $(DEPDIR)
 	$(TRACE_CC)
-	$(Q)$(CCACHE) $(CC) $(LDGENFLAGS) -MT $@ -MMD -MP -MF $(DEPDIR)/$(@F).d $< | grep -v '^\s*#\s*pragma\>' > $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CC) $(LDGENFLAGS) -MT $@ -MMD -MP -MF $(DEPDIR)/$(@F).d $< | grep -v '^\s*#\s*pragma\>' > $@)
 endif
 endif
 
@@ -562,7 +572,7 @@ ifeq ($(TIDY),1)
 endif
 endif
 	$(TRACE_CC)
-	$(Q)$(CCACHE) $(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@)
 ifeq ($(CHECK_STRUCTS),1)
 	$(Q)$(PAHOLE) $(PAHOLE_FLAGS) $@ | perl -ne 'exit 1 if /XXX/'
 endif
@@ -578,7 +588,7 @@ ifeq ($(TIDY),1)
 endif
 endif
 	$(TRACE_CXX)
-	$(Q)$(CCACHE) $(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@)
 ifeq ($(CHECK_STRUCTS),1)
 	$(Q)$(PAHOLE) $(PAHOLE_FLAGS) $@ | perl -ne 'exit 1 if /XXX/'
 endif
@@ -587,34 +597,34 @@ endif
 ifndef CUSTOM_RULE_S_TO_OBJECTDIR_O
 $(OBJECTDIR)/%.o: %.S | $(OBJECTDIR)
 	$(TRACE_AS)
-	$(Q)$(AS) $(ASFLAGS) -o $@ $<
+	$(Q)$(call RUN_CMD,$(AS) $(ASFLAGS) -o $@ $<)
 $(OBJECTDIR)/%.o: %.s | $(OBJECTDIR)
 	$(TRACE_AS)
-	$(Q)$(AS) $(ASFLAGS) -o $@ $<
+	$(Q)$(call RUN_CMD,$(AS) $(ASFLAGS) -o $@ $<)
 endif
 
 ifndef CUSTOM_RULE_C_TO_OBJECTDIR_S
 $(OBJECTDIR)/%.s: %.c | $(OBJECTDIR)
 	$(TRACE_CC)
-	$(Q)$(CCACHE) $(CC) $(CFLAGS) -S $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CC) $(CFLAGS) -S $< -o $@)
 endif
 
 ifndef CUSTOM_RULE_CPP_TO_OBJECTDIR_S
 $(OBJECTDIR)/%.s: %.cpp | $(OBJECTDIR)
 	$(TRACE_CXX)
-	$(Q)$(CCACHE) $(CXX) $(CXXFLAGS) -S $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CXX) $(CXXFLAGS) -S $< -o $@)
 endif
 
 ifndef CUSTOM_RULE_C_TO_OBJECTDIR_E
 $(OBJECTDIR)/%.e: %.c | $(OBJECTDIR)
 	$(TRACE_CC)
-	$(Q)$(CCACHE) $(CC) $(CFLAGS) -E $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CC) $(CFLAGS) -E $< -o $@)
 endif
 
 ifndef CUSTOM_RULE_CPP_TO_OBJECTDIR_E
 $(OBJECTDIR)/%.e: %.cpp | $(OBJECTDIR)
 	$(TRACE_CXX)
-	$(Q)$(CCACHE) $(CXX) $(CXXFLAGS) -E $< -o $@
+	$(Q)$(call RUN_CMD,$(CCACHE) $(CXX) $(CXXFLAGS) -E $< -o $@)
 endif
 
 ifndef LD
@@ -644,7 +654,7 @@ TARGET_LIBEXTRAS = $(LD_START_GROUP) $(TARGET_LIBFILES) $(LD_END_GROUP)
 $(BUILD_DIR_BOARD)/%.$(TARGET): LIBNAME ?= $@
 $(BUILD_DIR_BOARD)/%.$(TARGET): $(OBJECTDIR)/%.o $(LDSCRIPT) $(PROJECT_OBJECTFILES) $(PROJECT_LIBRARIES) $(CONTIKI_OBJECTFILES) $(INTERNAL_DEPS)
 	$(TRACE_LD)
-	$(Q)$(LD) $(LDFLAGS) $(TARGET_STARTFILES) $(sort ${filter-out FORCE $(LDSCRIPT) %.a,$^}) ${filter %.a,$^} $(TARGET_LIBEXTRAS) $(LDLIBS) -o $(LIBNAME)
+	$(Q)$(call RUN_CMD,$(LD) $(LDFLAGS) $(TARGET_STARTFILES) $(sort $(filter-out FORCE $(LDSCRIPT) %.a,$^)) $(filter %.a,$^) $(TARGET_LIBEXTRAS) $(LDLIBS) -o $(LIBNAME))
 ifdef BINARY_SIZE_LOGFILE
 	$(Q)$(SIZE) $(LIBNAME) | grep $(BUILD_DIR_BOARD) >> $(BINARY_SIZE_LOGFILE)
 endif
