@@ -776,6 +776,7 @@ icmp_out(struct mpl_domain *dom)
   uint8_t vec_len;
   uint8_t cur_seq;
   uint16_t payload_len;
+  uint16_t available;
   uip_ds6_addr_t *addr;
   size_t seed_info_len;
 
@@ -797,6 +798,11 @@ icmp_out(struct mpl_domain *dom)
   /* Iterate over seed set to create payload */
   for(locssptr = &seed_set[MPL_SEED_SET_SIZE - 1]; locssptr >= seed_set; locssptr--) {
     if(SEED_SET_IS_USED(locssptr) && locssptr->domain == dom) {
+      available = UIP_BUFSIZE - UIP_IPH_LEN - UIP_ICMPH_LEN - payload_len;
+      if(available < seed_info_wire_len(3)) {
+        LOG_WARN("No room for more seeds in control message\n");
+        break;
+      }
       locsiptr->min_seqno = locssptr->min_seqno;
       SEED_INFO_CLR_LEN(locsiptr);
       SEED_INFO_CLR_S(locsiptr);
@@ -874,6 +880,10 @@ icmp_out(struct mpl_domain *dom)
 
       /* Copy vector into payload and point ptr to next location */
       seed_info_len = seed_info_wire_len(SEED_INFO_GET_S(locsiptr));
+      if(seed_info_len + vec_size > available) {
+        LOG_WARN("No room for seed in control message\n");
+        continue;
+      }
       memcpy(((void *)locsiptr) + seed_info_len, vector, vec_size);
       locsiptr = ((void *)locsiptr) + seed_info_len + vec_size;
       payload_len += seed_info_len + vec_size;
