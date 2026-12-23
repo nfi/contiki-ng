@@ -10,5 +10,5 @@ PLATFORM_ONLY = native
 TARGET = native
 MODULES += os/sys/log os/services/unit-test
 
-CONTIKI = ../../../
+CONTIKI = ../../..
 include $(CONTIKI)/Makefile.include

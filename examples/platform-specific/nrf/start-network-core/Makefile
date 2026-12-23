@@ -1,5 +1,5 @@
 CONTIKI_PROJECT = start-network-core
-CONTIKI = ../../../../
+CONTIKI = ../../../..
 
 all: $(CONTIKI_PROJECT)
 

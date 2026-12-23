@@ -1,5 +1,5 @@
 CONTIKI_PROJECT = ipc-radio-service
-CONTIKI = ../../../../
+CONTIKI = ../../../..
 
 all: $(CONTIKI_PROJECT)
 

@@ -7,5 +7,5 @@ TARGET = native
 MODULES += os/net/app-layer/coap
 MODULES += os/net/mac/ble
 
-CONTIKI = ../../../
+CONTIKI = ../../..
 include $(CONTIKI)/Makefile.include

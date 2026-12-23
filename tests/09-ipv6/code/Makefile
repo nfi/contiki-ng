@@ -35,5 +35,5 @@ endif
 PLATFORM_ONLY = cooja
 TARGET = cooja
 
-CONTIKI = ../../../
+CONTIKI = ../../..
 include $(CONTIKI)/Makefile.include
